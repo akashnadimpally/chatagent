@@ -15,6 +15,8 @@ from agent.config import (
 )
 from agent.vector_db import VectorDBManager
 from agent.graph import agent_graph
+from agent import multimodal
+
 
 # Setup page layout
 st.set_page_config(
@@ -122,6 +124,8 @@ with st.sidebar.expander("🔑 Add / Override API Keys"):
     azure_api_key = st.text_input("Azure Foundry API Key", type="password", value=os.getenv("AZURE_FOUNDRY_API_KEY", ""))
     azure_endpoint = st.text_input("Azure Foundry Endpoint", value=os.getenv("AZURE_FOUNDRY_ENDPOINT", ""))
     azure_models = st.text_input("Azure Models (comma-separated)", value=os.getenv("AZURE_FOUNDRY_MODELS", ""))
+    azure_speech_key = st.text_input("Azure Speech Key", type="password", value=os.getenv("AZURE_SPEECH_KEY", ""))
+    azure_speech_region = st.text_input("Azure Speech Region", value=os.getenv("AZURE_SPEECH_REGION", ""))
     
     if st.button("Apply Keys"):
         if openai_key: os.environ["OPENAI_API_KEY"] = openai_key
@@ -133,6 +137,8 @@ with st.sidebar.expander("🔑 Add / Override API Keys"):
         if azure_api_key: os.environ["AZURE_FOUNDRY_API_KEY"] = azure_api_key
         if azure_endpoint: os.environ["AZURE_FOUNDRY_ENDPOINT"] = azure_endpoint
         if azure_models: os.environ["AZURE_FOUNDRY_MODELS"] = azure_models
+        if azure_speech_key: os.environ["AZURE_SPEECH_KEY"] = azure_speech_key
+        if azure_speech_region: os.environ["AZURE_SPEECH_REGION"] = azure_speech_region
         st.success("Configuration updated in active memory!")
         st.rerun()
 
@@ -198,8 +204,13 @@ if db_manager:
     st.sidebar.metric("Indexed Documents", doc_count)
     st.sidebar.metric("Total Text Chunks", chunks_count)
 
-# Main Application Layout: Two tabs (Chat, Knowledge Base & Prompts)
-tab_chat, tab_kb, tab_prompt = st.tabs(["💬 Conversational Agent", "🗂️ Knowledge Base Manager", "📝 System Prompt Editor"])
+# Main Application Layout: Four tabs (Chat, Knowledge Base, Prompts, Multimodal)
+tab_chat, tab_kb, tab_prompt, tab_multimodal = st.tabs([
+    "💬 Conversational Agent", 
+    "🗂️ Knowledge Base Manager", 
+    "📝 System Prompt Editor",
+    "🎙️ Multimodal Studio"
+])
 
 # ==================== TAB 1: CHAT INTERFACE ====================
 with tab_chat:
@@ -395,3 +406,282 @@ with tab_prompt:
             save_system_prompt(default_prompt)
             st.success("Prompt reset to default values.")
             st.rerun()
+
+# ==================== TAB 4: MULTIMODAL STUDIO ====================
+with tab_multimodal:
+    st.markdown("## Multimodal Studio (Azure AI Services)")
+    st.markdown("Leverage Azure AI Foundry vision and speech models directly for multi-format analytics.")
+    
+    sub_tab_img, sub_tab_video, sub_tab_speech, sub_tab_live = st.tabs([
+        "🖼️ Image to Text",
+        "🎬 Video to Text",
+        "🎤 Speech to Text",
+        "🔴 Live Interactive"
+    ])
+    
+    # -----------------------------------------------------------------------
+    # Image-to-Text
+    # -----------------------------------------------------------------------
+    with sub_tab_img:
+        st.markdown("### Image Analysis")
+        uploaded_image = st.file_uploader(
+            "Upload an image (JPEG, PNG, WEBP)",
+            type=["jpg", "jpeg", "png", "webp"],
+            key="img_uploader"
+        )
+        
+        col_img_left, col_img_right = st.columns([1, 1])
+        
+        with col_img_left:
+            image_prompt = st.text_area(
+                "Vision Prompt",
+                value="Describe this image in detail.",
+                height=100,
+                key="img_prompt"
+            )
+            
+            analyze_img_btn = st.button("Analyze Image", type="primary", key="img_btn")
+            
+        with col_img_right:
+            if uploaded_image:
+                st.image(uploaded_image, caption="Uploaded Image", use_column_width=True)
+        
+        if uploaded_image and analyze_img_btn:
+            with st.spinner("Azure GPT-4o Vision is analyzing image..."):
+                try:
+                    img_bytes = uploaded_image.getvalue()
+                    mime_type = uploaded_image.type
+                    description = multimodal.analyze_image(
+                        image_bytes=img_bytes,
+                        prompt=image_prompt,
+                        mime_type=mime_type
+                    )
+                    st.success("Analysis Complete!")
+                    st.markdown("### Agent Description:")
+                    st.write(description)
+                    
+                    # Option to push to chat
+                    if st.button("Send Description to Chat"):
+                        from langchain_core.messages import HumanMessage, AIMessage
+                        st.session_state.chat_history.append(
+                            HumanMessage(content=f"[Image uploaded: {uploaded_image.name}]")
+                        )
+                        st.session_state.chat_history.append(
+                            AIMessage(content=description)
+                        )
+                        st.success("Sent to chat!")
+                except Exception as img_err:
+                    st.error(f"Image analysis failed: {img_err}")
+
+    # -----------------------------------------------------------------------
+    # Video-to-Text
+    # -----------------------------------------------------------------------
+    with sub_tab_video:
+        st.markdown("### Video Scene Analysis")
+        st.info("Note: Large videos may take time as keyframes are extracted and analyzed individually.", icon="ℹ️")
+        
+        uploaded_video = st.file_uploader(
+            "Upload a video file (MP4, MOV, WEBM)",
+            type=["mp4", "mov", "webm", "avi"],
+            key="video_uploader"
+        )
+        
+        video_prompt = st.text_area(
+            "Video Analysis Directive",
+            value="Describe what happens in this video.",
+            height=100,
+            key="video_prompt"
+        )
+        
+        col_vid_left, col_vid_right = st.columns([1, 2])
+        
+        with col_vid_left:
+            sample_rate = st.slider("Keyframe sampling interval (seconds)", 1.0, 10.0, 2.0, 0.5)
+            max_frames = st.slider("Maximum frames to process", 5, 30, 15)
+            analyze_video_btn = st.button("Analyze Video", type="primary", key="video_btn")
+            
+        with col_vid_right:
+            if uploaded_video:
+                st.video(uploaded_video)
+                
+        if uploaded_video and analyze_video_btn:
+            with st.spinner("Extracting frames and performing visual analysis..."):
+                try:
+                    video_bytes = uploaded_video.getvalue()
+                    analysis_result = multimodal.analyze_video(
+                        video_bytes=video_bytes,
+                        prompt=video_prompt,
+                        interval_seconds=sample_rate,
+                        max_frames=max_frames
+                    )
+                    
+                    st.success("Video Analysis Complete!")
+                    st.markdown("### Video Narrative Summary:")
+                    st.write(analysis_result["summary"])
+                    
+                    with st.expander("🖼️ View Extracted Keyframes & Timestamp Descriptions"):
+                        st.write(f"Analyzed {analysis_result['frame_count']} keyframes.")
+                        for desc, b64_frame in zip(analysis_result["frame_descriptions"], analysis_result["frame_images"]):
+                            col_f_img, col_f_desc = st.columns([1, 3])
+                            with col_f_img:
+                                st.image(f"data:image/jpeg;base64,{b64_frame}", use_column_width=True)
+                            with col_f_desc:
+                                st.write(desc)
+                except Exception as vid_err:
+                    st.error(f"Video analysis failed: {vid_err}")
+
+    # -----------------------------------------------------------------------
+    # Speech-to-Text
+    # -----------------------------------------------------------------------
+    with sub_tab_speech:
+        st.markdown("### Audio Transcription (Azure Speech SDK)")
+        
+        audio_source = st.radio("Select Audio Source", ["Upload File", "Microphone Widget"])
+        
+        audio_file = None
+        if audio_source == "Upload File":
+            audio_file = st.file_uploader(
+                "Upload audio file (WAV, MP3, FLAC)",
+                type=["wav", "mp3", "flac"],
+                key="audio_uploader"
+            )
+        else:
+            audio_file = st.audio_input("Record voice snippet")
+            
+        transcribe_btn = st.button("Transcribe Audio", type="primary", key="speech_btn")
+        
+        if audio_file and transcribe_btn:
+            with st.spinner("Transcribing via Azure Speech Service..."):
+                try:
+                    audio_bytes = audio_file.getvalue()
+                    audio_ext = "wav"
+                    if hasattr(audio_file, "name") and audio_file.name:
+                        audio_ext = audio_file.name.split(".")[-1]
+                    
+                    transcript = multimodal.transcribe_audio(
+                        audio_bytes=audio_bytes,
+                        audio_format=audio_ext
+                    )
+                    
+                    st.success("Transcription complete!")
+                    st.markdown("### Transcript:")
+                    st.info(f"\"{transcript}\"")
+                    
+                    # Send to main chat option
+                    if st.button("Send Transcript to Chat", key="send_transcript_chat"):
+                        # Feed the transcribed text directly to the agent graph
+                        inputs = {
+                            "messages": st.session_state.chat_history + [HumanMessage(content=transcript)],
+                            "provider": selected_provider,
+                            "model_name": selected_model,
+                            "retrieved_context": ""
+                        }
+                        with st.spinner("Sending to agent..."):
+                            output = agent_graph.invoke(inputs)
+                            ai_messages = [msg for msg in output["messages"] if isinstance(msg, AIMessage)]
+                            if ai_messages:
+                                st.session_state.chat_history.append(HumanMessage(content=transcript))
+                                st.session_state.chat_history.append(ai_messages[-1])
+                                st.success("Sent to chat! Check Tab 1.")
+                except Exception as speech_err:
+                    st.error(f"Speech transcription failed: {speech_err}")
+
+    # -----------------------------------------------------------------------
+    # Live Interactive Voice
+    # -----------------------------------------------------------------------
+    with sub_tab_live:
+        st.markdown("### Live Voice Session")
+        st.markdown(
+            "Stream audio in real-time. When you pause speaking for **5 or more seconds**, "
+            "the system will auto-transcribe the text and send it directly to the conversational agent."
+        )
+        
+        # Real-time microphone processing using streamlit-webrtc
+        try:
+            from streamlit_webrtc import webrtc_streamer, WebRtcMode
+            import av
+            
+            # Setup session state for live recognition response
+            if "live_transcript" not in st.session_state:
+                st.session_state.live_transcript = ""
+            if "live_response" not in st.session_state:
+                st.session_state.live_response = ""
+            if "live_processor" not in st.session_state:
+                st.session_state.live_processor = None
+                
+            def on_recognized_text(text):
+                st.session_state.live_transcript = text
+                # Immediately send to agent graph
+                inputs = {
+                    "messages": st.session_state.chat_history + [HumanMessage(content=text)],
+                    "provider": selected_provider,
+                    "model_name": selected_model,
+                    "retrieved_context": ""
+                }
+                try:
+                    output = agent_graph.invoke(inputs)
+                    ai_messages = [msg for msg in output["messages"] if isinstance(msg, AIMessage)]
+                    if ai_messages:
+                        st.session_state.chat_history.append(HumanMessage(content=text))
+                        st.session_state.chat_history.append(ai_messages[-1])
+                        st.session_state.live_response = ai_messages[-1].content
+                except Exception as ex:
+                    st.session_state.live_response = f"Agent error: {ex}"
+                    
+            def on_partial_text(text):
+                st.session_state.live_transcript = f"{text}... (speaking)"
+            
+            # Button to initialize / configure the processor
+            if st.button("Initialize Live Voice Engine", type="secondary"):
+                try:
+                    st.session_state.live_processor = multimodal.WebRTCAudioProcessor(
+                        on_recognized=on_recognized_text,
+                        on_partial=on_partial_text,
+                        silence_timeout_ms=5000
+                    )
+                    st.success("Voice engine initialized successfully!")
+                except Exception as init_err:
+                    st.error(f"Failed to initialize: {init_err}. Make sure Azure Speech credentials are set.")
+            
+            if st.session_state.live_processor:
+                # Callback to capture audio from the stream
+                def audio_callback(frame: av.AudioFrame) -> av.AudioFrame:
+                    # Convert float32 or other formats to 16-bit PCM mono 16kHz
+                    # WebRTC usually provides 48kHz, so we get the raw sound data
+                    sound_bytes = frame.to_ndarray().tobytes()
+                    # Feed PCM bytes into push stream
+                    st.session_state.live_processor.push_audio(sound_bytes)
+                    return frame
+
+                # Start the WebRTC Streamer
+                ctx = webrtc_streamer(
+                    key="live-audio-session",
+                    mode=WebRtcMode.AUDIO_ONLY,
+                    audio_frame_callback=audio_callback,
+                    media_stream_constraints={"video": False, "audio": True},
+                    rtc_configuration={
+                        "iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]
+                    }
+                )
+
+                if ctx.state.playing:
+                    st.session_state.live_processor.start()
+                    st.success("🎤 Session Active! Speak now. Silence of 5s will trigger agent.")
+                else:
+                    st.session_state.live_processor.stop()
+                    st.info("🔴 Session Stopped.")
+                    
+                # Display realtime updates
+                st.divider()
+                st.markdown("### Real-time Transcription:")
+                st.info(st.session_state.live_transcript or "(Silence or speaking...)")
+                
+                st.markdown("### Agent Live Response:")
+                if st.session_state.live_response:
+                    st.markdown(st.session_state.live_response)
+            else:
+                st.warning("Please click 'Initialize Live Voice Engine' to configure connection before streaming.")
+                
+        except ImportError:
+            st.error("streamlit-webrtc or PyAV dependency not installed. Live voice features are disabled.")
+

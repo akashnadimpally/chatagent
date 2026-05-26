@@ -115,6 +115,31 @@ Once configured, simply select the **Azure AI Foundry** environment category in 
 
 ---
 
+## Azure AI Multimodal Studio
+
+This branch adds advanced multimodal capabilities directly into the desktop agent, allowing you to interact via images, videos, pre-recorded audio, and live voice conversations.
+
+### Supported Features
+- **🖼️ Image to Text**: Upload any local image and ask questions, generate detailed summaries, or extract key items using GPT-4o Vision.
+- **🎬 Video to Text**: Analyze video events chronologically. OpenCV extracts scenes and timestamps, which are processed by GPT-4o Vision and compiled into a unified narrative.
+- **🎤 Speech to Text**: Transcribe audio files (WAV, MP3, FLAC) or recorded snippets into text, with an option to immediately feed them as inputs to the conversational agent.
+- **🔴 Live Interactive**: Stream your microphone continuously. When the system detects you have paused speaking for **5 or more seconds**, it will auto-transcribe your speech and send it to the agent, providing a seamless hands-free conversation.
+
+### Configuration in `.env`
+To unlock all multimodal features, configure these variables:
+
+```env
+# Vision model (must support vision, e.g. gpt-4o)
+AZURE_FOUNDRY_VISION_MODEL=gpt-4o
+
+# Dedicated Speech Service resource (Required for audio/live voice)
+# Create a 'Speech Service' in the Azure Portal to get these keys.
+AZURE_SPEECH_KEY="your-speech-api-key"
+AZURE_SPEECH_REGION="eastus"
+```
+
+---
+
 ## Standalone Model Context Protocol (MCP) Server
 
 Other applications (like Cursor, Claude Desktop, or Windsurf) can connect to this desktop agent to ask questions, index files, or search your personal database.

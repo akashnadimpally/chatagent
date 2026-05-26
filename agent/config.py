@@ -69,7 +69,12 @@ def check_keys_status() -> dict:
         "huggingface": bool(os.getenv("HUGGINGFACEHUB_API_TOKEN")),
         "ollama": check_ollama_running(),
         "azure": bool(os.getenv("AZURE_FOUNDRY_API_KEY")),
+        "azure_speech": bool(os.getenv("AZURE_SPEECH_KEY") and os.getenv("AZURE_SPEECH_REGION")),
     }
+
+def get_azure_vision_model() -> str:
+    """Get the Azure vision model name for multimodal features."""
+    return os.getenv("AZURE_FOUNDRY_VISION_MODEL", "gpt-4o")
 
 # Mapping of standard models per provider
 AVAILABLE_MODELS = {
