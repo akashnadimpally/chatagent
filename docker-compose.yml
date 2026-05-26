@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  desktop-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: desktop_ai_agent
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+    volumes:
+      - chroma_data:/app/chroma_data
+      - ./prompt.md:/app/prompt.md
+    restart: unless-stopped
+    depends_on:
+      - ollama
+
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  chroma_data:
+    driver: local
+  ollama_data:
+    driver: local
