@@ -94,9 +94,72 @@ except Exception as e:
 # Sidebar Controls
 st.sidebar.markdown("<h2 style='font-family: Outfit; font-weight: 600;'>Settings</h2>", unsafe_allow_html=True)
 
-# 1. API Key Diagnostic Status
-st.sidebar.markdown("### API Provider Status")
+# 1. Select Provider and Model (Moved to the very top for clear initial choice)
+st.sidebar.markdown("### Choice of Core Engine")
+default_prov, default_mod = get_default_model_setting()
+
+# Load available models dictionary dynamically
+models_dict = get_available_models_dict()
+
+# Group Providers into Environments
+environment_options = [
+    "Local (Ollama / Hugging Face)", 
+    "Azure AI Foundry", 
+    "Other Cloud Providers"
+]
+
+# Determine default environment based on default_prov
+if default_prov in ["huggingface", "ollama"]:
+    default_env_idx = 0
+elif default_prov == "azure":
+    default_env_idx = 1
+else:
+    default_env_idx = 2
+
+selected_environment = st.sidebar.radio(
+    "Choose Environment", 
+    options=environment_options, 
+    index=default_env_idx,
+    help="Select 'Local' to use completely private offline models via Ollama or Hugging Face. Select 'Azure' to connect to your Azure AI Foundry resource."
+)
+
+if selected_environment == "Local (Ollama / Hugging Face)":
+    env_providers = ["ollama", "huggingface"]
+elif selected_environment == "Azure AI Foundry":
+    env_providers = ["azure"]
+else:
+    env_providers = ["openai", "anthropic", "google", "deepseek"]
+
 api_status = check_keys_status()
+
+# Allow selection of inactive providers too (with warning)
+selected_provider = st.sidebar.selectbox(
+    "Select Provider",
+    options=env_providers,
+    index=env_providers.index(default_prov) if default_prov in env_providers else 0,
+    format_func=lambda x: f"{x.capitalize()} (Active)" if api_status.get(x) else f"{x.capitalize()} (No Key/Server)"
+)
+
+# Show warning if selected provider doesn't have an active API key / running status
+if not api_status.get(selected_provider):
+    if selected_provider == "ollama":
+        st.sidebar.warning("Warning: Ollama server is not detected. Make sure it is running or check the base URL.")
+    else:
+        st.sidebar.warning(f"Warning: {selected_provider.capitalize()} API key or endpoint is not set. Add it in the expansion panel or the `.env` file.")
+
+selected_model = st.sidebar.selectbox(
+    "Select Model",
+    options=models_dict.get(selected_provider, []),
+    index=0
+)
+
+# Chat parameters
+temperature = st.sidebar.slider("Temperature", min_value=0.0, max_value=1.0, value=0.7, step=0.1)
+
+st.sidebar.divider()
+
+# 2. API Key Diagnostic Status
+st.sidebar.markdown("### API Provider Status")
 
 # Make sure env changes propagate (optional manual override)
 for provider, active in api_status.items():
@@ -141,58 +204,6 @@ with st.sidebar.expander("🔑 Add / Override API Keys"):
         if azure_speech_region: os.environ["AZURE_SPEECH_REGION"] = azure_speech_region
         st.success("Configuration updated in active memory!")
         st.rerun()
-
-st.sidebar.divider()
-
-# 2. Select Provider and Model
-st.sidebar.markdown("### Model Selection")
-default_prov, default_mod = get_default_model_setting()
-
-# Load available models dictionary dynamically
-models_dict = get_available_models_dict()
-
-# Group Providers into Environments
-environment_options = ["Local (HF/Ollama)", "Azure AI Foundry", "Cloud Providers"]
-# Determine default environment based on default_prov
-if default_prov in ["huggingface", "ollama"]:
-    default_env_idx = 0
-elif default_prov == "azure":
-    default_env_idx = 1
-else:
-    default_env_idx = 2
-
-selected_environment = st.sidebar.radio("Environment", options=environment_options, index=default_env_idx)
-
-if selected_environment == "Local (HF/Ollama)":
-    env_providers = ["huggingface", "ollama"]
-elif selected_environment == "Azure AI Foundry":
-    env_providers = ["azure"]
-else:
-    env_providers = ["openai", "anthropic", "google", "deepseek"]
-
-# Allow selection of inactive providers too (with warning)
-selected_provider = st.sidebar.selectbox(
-    "Select Provider",
-    options=env_providers,
-    index=env_providers.index(default_prov) if default_prov in env_providers else 0,
-    format_func=lambda x: f"{x.capitalize()} (Active)" if api_status.get(x) else f"{x.capitalize()} (No Key/Server)"
-)
-
-# Show warning if selected provider doesn't have an active API key / running status
-if not api_status.get(selected_provider):
-    if selected_provider == "ollama":
-        st.sidebar.warning("Warning: Ollama server is not detected. Make sure it is running or check the base URL.")
-    else:
-        st.sidebar.warning(f"Warning: {selected_provider.capitalize()} API key or endpoint is not set. Add it in the expansion panel or the `.env` file.")
-
-selected_model = st.sidebar.selectbox(
-    "Select Model",
-    options=models_dict.get(selected_provider, []),
-    index=0
-)
-
-# Chat parameters
-temperature = st.sidebar.slider("Temperature", min_value=0.0, max_value=1.0, value=0.7, step=0.1)
 
 st.sidebar.divider()
 
